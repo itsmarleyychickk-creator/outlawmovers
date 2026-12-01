@@ -23,7 +23,7 @@ function fixture(options={}){
   signUp:async args=>{calls.push(['signup',args]);return{error:null};},
   onAuthStateChange:fn=>{callback=fn;return{data:{subscription:{unsubscribe(){}}}};}
  };
- const db={auth,rpc:async name=>{calls.push(['rpc',name]);return{data:state.allowed,error:state.rpcError};}};
+ const db={auth,rpc:async name=>{calls.push(['rpc',name]);return{data:name==='office_crew_access'?options.crewAllowed===true:state.allowed,error:state.rpcError};}};
  const location={href:options.href||ROOT+'login.html',replace:url=>moves.push(url)};
  const storage={getItem:key=>saved.get(key)||null,setItem:(key,val)=>saved.set(key,val),removeItem:key=>saved.delete(key)};
  const setup=()=>setupOfficeLogin({db,document:{querySelector:key=>nodes[key]},location,storage:options.storage||storage,recoveryRequested:options.recovery||false,schedule:fn=>queue.push(fn),now:()=>1000});
@@ -71,4 +71,10 @@ test('tampered remembered destinations cannot redirect outside the office',async
 });
 test('unavailable convenience storage does not block a valid session',async()=>{
  const f=fixture({session:{},storage:{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');},removeItem(){throw Error('blocked');}}});await f.setup();assert.deepEqual(f.moves,[ROOT]);
+});
+test('a verified enabled crew account enters only its assigned crew workspace',async()=>{
+ const f=fixture({session:{},allowed:false,crewAllowed:true});await f.setup();assert.deepEqual(f.moves,[ROOT+'team.html']);assert.equal(f.calls.some(c=>c[0]==='signOut'),false);
+});
+test('a stored crew-return flag cannot grant access to an unapproved account',async()=>{
+ const f=fixture({session:{},allowed:false});f.saved.set('om-team-signin-return','1');await f.setup();assert.equal(f.moves.length,0);assert.ok(f.calls.some(c=>c[0]==='signOut'));
 });

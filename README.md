@@ -77,3 +77,7 @@ Install the pinned PDF dependencies with `npm ci` before starting. The app's aut
 ## Free online office with Supabase
 
 The GitHub Pages office at `/office/` uses Supabase Auth, private records and private document Storage. It reuses the office workflow and PDF editor; the original SQLite app remains unchanged. See [ONLINE-ADMIN.md](ONLINE-ADMIN.md) for first login, authentication redirect settings, private packet upload and migration/backup limitations. Rebuild with `npm run build:online`. No paid hosting was purchased.
+
+## Job workspace and field operations
+
+See [WORKSPACE.md](WORKSPACE.md) for the weekly planner, assigned crew access, phase requirements, private financing packets, immutable signatures, offline records and deployment steps. Customer releases and live outgoing updates remain paused during the build.

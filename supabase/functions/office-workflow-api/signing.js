@@ -1,0 +1,12 @@
+import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
+export const signatureConsent='I reviewed the exact document identified below, intend this signature to sign that document in the stated capacity, consent to this electronic signature record, and can access and retain a copy. I may use the accepted paper method instead. This acknowledgment does not waive mandatory rights or substitute for notarization or an agency-required execution method.';
+export async function signatureCertificate({company,document,event,imageBytes}){
+ const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold),page=pdf.addPage([612,792]);let y=742;
+ const line=(text,size=10,strong=false)=>{const f=strong?bold:font;f.encodeText(String(text));page.drawText(String(text),{x:46,y,size,font:f,color:rgb(.15,.22,.17)});y-=size+8;};
+ const wrap=(text,size=9)=>{let row='';for(const word of String(text).split(/\s+/)){if(font.widthOfTextAtSize(row+' '+word,size)>510){line(row,size);row=word;}else row+=(row?' ':'')+word;}if(row)line(row,size);};
+ line(company.name||'Outlaw Movers LLC',16,true);line('Signature counterpart / electronic acknowledgment',13,true);line('Exact saved document: '+document.name,9);wrap('Original SHA-256: '+event.documentSHA256,8);line('Signer: '+event.signerName);line('Role: '+event.role+' | Capacity: '+event.capacity);if(event.organization)line('Organization / agency: '+event.organization);line('Received by the system: '+event.receivedAt,9);line('Authenticated witness / submitting staff: '+event.witnessEmail,9);if(event.deviceSignedAt)line('Device-reported signing time: '+event.deviceSignedAt,9);
+ wrap(signatureConsent,9);y-=12;
+ if(imageBytes){const png=await pdf.embedPng(imageBytes);const scale=Math.min(360/png.width,110/png.height);page.drawImage(png,{x:46,y:y-110,width:png.width*scale,height:png.height*scale});y-=130;}else{line('Signature adopted by signer:',9);line(event.typedSignature,17,true);y-=10;}
+ wrap('This counterpart is associated with the unchanged original by its file ID and SHA-256. The original document has not been rewritten. Retain this record, the original and any other required counterparts together. Signature / authority review remains a separate office action.',8);
+ page.drawText('Outlaw Movers LLC | Private job record | Page 1 of 1',{x:46,y:30,size:8,font});return pdf.save();
+}

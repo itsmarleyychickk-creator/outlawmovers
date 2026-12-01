@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "build:online": "node online/build.js"
+    "build:online": "node online/build.js",
+    "build:workspace": "node online/build-workspace.js"
   },
   "engines": {
     "node": ">=24"

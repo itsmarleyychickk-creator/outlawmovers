@@ -93,3 +93,7 @@ The browser remembers the last sign-in email. A private document return destinat
 
 Auth redirects use the existing exact `https://outlawmoversllc.com/office/login.html` destination. Supabase Site URL and redirect allowlist must still include the live office URLs described below. This change does not alter RLS, the office allowlist, existing passwords or business records.
 
+
+## Job workspace and field operations
+
+See [WORKSPACE.md](WORKSPACE.md) for the weekly planner, assigned crew access, phase requirements, private financing packets, immutable signatures, offline records and deployment steps. Customer releases and live outgoing updates remain paused during the build.

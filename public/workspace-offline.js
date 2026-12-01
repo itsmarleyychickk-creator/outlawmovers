@@ -1,0 +1,9 @@
+const DATABASE='outlaw-private-workpacks';
+function open(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DATABASE,1);r.onupgradeneeded=()=>{r.result.createObjectStore('packs',{keyPath:'key'});r.result.createObjectStore('queue',{keyPath:'id'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+async function transaction(store,mode,action){const db=await open();return new Promise((resolve,reject)=>{const t=db.transaction(store,mode),r=action(t.objectStore(store));t.oncomplete=()=>{resolve(r?.result);db.close();};t.onerror=()=>{reject(t.error);db.close();};});}
+export const saveWorkpack=(owner,key,value)=>transaction('packs','readwrite',s=>s.put({key:owner+':'+key,owner,value,savedAt:new Date().toISOString()}));
+export async function readWorkpack(owner,key){return (await transaction('packs','readonly',s=>s.get(owner+':'+key)))?.value||null;}
+export const queueInternalRecord=(owner,route,body,params={})=>transaction('queue','readwrite',s=>s.put({id:crypto.randomUUID(),owner,route,body,params,queuedAt:new Date().toISOString(),state:'Pending sync'}));
+export async function pendingRecords(owner){return (await transaction('queue','readonly',s=>s.getAll())).filter(r=>r.owner===owner);}
+export async function syncInternalRecords(owner,send){const rows=await pendingRecords(owner);const result=[];for(const row of rows){try{await send(row.route,row.body,row.params);await transaction('queue','readwrite',s=>s.delete(row.id));result.push({id:row.id,synced:true});}catch(error){result.push({id:row.id,synced:false,error:error.message});break;}}return result;}
+export async function clearWorkpacks(owner){const rows=await transaction('packs','readonly',s=>s.getAll());for(const row of rows.filter(r=>r.owner===owner))await transaction('packs','readwrite',s=>s.delete(row.key));}

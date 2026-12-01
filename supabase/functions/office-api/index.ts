@@ -1,4 +1,5 @@
 import {readInlineEvidence} from './inline-evidence.js';
+import {guardLegacyJob} from './workspace-guard.js';
 import {createClient} from '@supabase/supabase-js';
 import {requirements,reminders,dateValid} from './compliance.js';
 import {formCatalog,validateForm,renderForm} from './forms.js';
@@ -94,6 +95,11 @@ Deno.serve(async req=>{
  if(['POST','PUT'].includes(req.method)){
  const b=await body();await validate(db,kind,b);const key=kind==='company'?'company':id||crypto.randomUUID();
  const previous=check(await db.from('office_records').select('body').eq('kind',kind).eq('id',key).maybeSingle());if(req.method==='PUT'&&!previous)return json({error:'Record not found'},404);
+ if(kind==='jobs'){
+  const guard=guardLegacyJob(previous?.body,b);
+  if(guard.needsDispatchCheck){const target=new URL(Deno.env.get('SUPABASE_URL')+'/functions/v1/office-workflow-api');target.searchParams.set('path','scheduling-check');target.searchParams.set('job',key);const released=await fetch(target,{headers:{Authorization:authorization,apikey:Deno.env.get('SUPABASE_ANON_KEY')},signal:AbortSignal.timeout(15000)});const result=await released.json();if(!released.ok||!result.ready)throw Error('Dispatch stopped: '+(result.blockers?.join('; ')||result.error||'Release a verified shift from the weekly schedule.'));}
+ }
+ if(kind==='customers'&&(!b.legalName||b.name!==previous?.body?.name))b.legalName=b.name;
  if(kind==='forms'){const settings=check(await db.from('office_settings').select('body').eq('id','source-packet').maybeSingle());b.packetHash=previous?.body?.packetHash||settings?.body?.hash;if(!b.packetHash)throw Error('Upload your source packet first');await renderForm(await packet(db,b.packetHash),b.formId,b.fields);}
  const record=check(await db.rpc('office_save',{p_kind:kind,p_id:key,p_body:b,p_expected:b.version??null}));return json(record);
  }

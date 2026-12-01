@@ -48,7 +48,12 @@ export async function setupOfficeLogin({db,document,location,storage,recoveryReq
    const verified=await db.auth.getUser();if(verified.error)throw verified.error;
    if(!verified.data.user)return false;
    const access=await db.rpc('office_access');if(access.error)throw access.error;
-   if(!access.data){await db.auth.signOut({scope:'local'});throw Error('This verified account does not have administrator access.');}
+   if(!access.data){
+    const crew=await db.rpc('office_crew_access');
+    if(!crew.error&&crew.data===true){remove('om-team-signin-return');navigating=true;show('Opening your assigned crew workspace…');location.replace(new URL('team.html',location.href).href);return true;}
+    await db.auth.signOut({scope:'local'});throw Error('This verified account does not have administrator access. Use Crew sign-in for assigned field records.');
+   }
+   if(read('om-team-signin-return')==='1'){remove('om-team-signin-return');navigating=true;show('Opening the crew workspace…');location.replace(new URL('team.html',location.href).href);return true;}
    if(recovery)return false;
    write(EMAIL_KEY,verified.data.user.email||'');
    const destination=returnURL();remove(RETURN_KEY);navigating=true;
