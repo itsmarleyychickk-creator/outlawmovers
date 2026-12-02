@@ -9,7 +9,7 @@ const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago
 const onlineWorkspace=()=>location.pathname.startsWith('/office/');
 const workspaceURL=(view,id='')=>'./workspace.html?view='+encodeURIComponent(view)+(id?'&job='+encodeURIComponent(id):'');
 const workspaceLink=(view,id,label)=>onlineWorkspace()?`<a class="button" href="${workspaceURL(view,id)}">${esc(label)}</a>`:'';
-const names=['Financing & job workspace','Crew daily jobs','County job workflow','Business setup','Filing documents','Employees','Trucks & equipment','Finance','Departments','Overview','Schedule','Pricing','Permits','Customers','Jobs & quotes','Follow-ups','Customer service','Company & documents'];
+const names=['Letterhead & contract templates','Financing & job workspace','Crew daily jobs','County job workflow','Business setup','Filing documents','Employees','Trucks & equipment','Finance','Departments','Overview','Schedule','Pricing','Permits','Customers','Jobs & quotes','Follow-ups','Customer service','Company & documents'];
 const icons=['✓','▤','♙','⚙','$','⇄','◈','♙','▤','◷','✉','▥'];
 async function api(path,method='GET',data){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});const b=await r.json();if(!r.ok)throw Error(b.error);return b;}
 function toast(t){$('#toast').textContent=t;$('#toast').style.display='block';setTimeout(()=>$('#toast').style.display='none',3500);}
@@ -21,7 +21,7 @@ function heading(title,subtitle,action=''){return `<div class="heading"><div><di
 function btn(text,kind){return `<button class="primary" data-new="${kind}">＋ ${text}</button>`;}
 function edit(kind,id){return `<button data-edit="${kind}" data-id="${id}">Edit</button>`;}
 function render(){
- if(onlineWorkspace()&&['Schedule','Financing & job workspace','Crew daily jobs'].includes(page)){location.href=page==='Crew daily jobs'?'./team.html':workspaceURL(page==='Schedule'?'schedule':'finance');return;}
+ if(onlineWorkspace()&&['Letterhead & contract templates','Schedule','Financing & job workspace','Crew daily jobs'].includes(page)){location.href=page==='Crew daily jobs'?'./team.html':workspaceURL(page==='Letterhead & contract templates'?'documents':page==='Schedule'?'schedule':'finance');return;}
  $('#nav').innerHTML=names.map((n,i)=>`<button data-page="${n}" class="${page===n?'active':''}"><span>${icons[i]||'▤'}</span>${n}</button>`).join('');$('#breadcrumb').textContent='Office / '+page;
  if(['Schedule','Pricing','Permits'].includes(page)){renderOperations(state,page,{api,refresh,editor});document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;query='';render();});return;}
  if(page==='County job workflow'){renderCountyWorkflow(state,{api,refresh,editor});document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;query='';render();});return;}

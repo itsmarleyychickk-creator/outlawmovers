@@ -31,3 +31,9 @@ Uploads can be grouped with an explicitly selected prior version or a unique mat
 The separate financing job type includes six reusable branded packet catalogs and fifteen closing checks. Unknown facts remain blank. Assignment requires full funding, applicability review, account certification, lien review and signed evidence. A zero stated rate does not establish an exemption or zero APR. Changes to assigned terms require actual reviewed signed change-notice evidence.
 
 `CUSTOMER_RELEASE_HOLD` remains enabled. Customer access, customer releases and delivery flags are blocked while the site is being built. Staff previews whitelist customer-facing information/documents; purchaser pricing, compensation, W-9 records and internal notes stay private. No compensation, customer fee, collection action or outgoing update is posted automatically.
+
+## Reusable letterhead and contract layouts
+
+Documents & signatures includes private blank Word masters with content controls, fillable PDF masters and in-app wording editors. The header uses current company details for new in-app copies. Customer identity fields can be refreshed from the profile. Saving creates a new version; long wording flows onto additional portrait pages. Downloaded masters contain the branding version shown when prepared.
+
+Upload a filled PDF as a new version and use **Finalize filled PDF copy** before on-site signing. Finalizing saves a separate PDF with field appearances fixed and does not rewrite the template. Signature preparation/capture rejects editable PDF fields and requires a finalized PDF. Signed originals cannot be finalized again or rewritten.

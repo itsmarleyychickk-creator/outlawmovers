@@ -5,8 +5,13 @@ import {getWeather} from './weather.js';
 import {routeJob,crewSteps,validateSignatureInput,fieldProgressFor,progressKey} from './workflow-routing.js';
 import {signatureCertificate,signatureConsent} from './signing.js';
 import {financeTemplates} from './finance-templates.js';
+import {PDFDocument} from 'pdf-lib';
 
 export const CUSTOMER_RELEASE_HOLD=true;
+export async function assertFrozenPDF(bytes,name){
+ if(!/\.pdf$/i.test(name))throw Error('Prepare a finalized PDF copy for on-site signing.');
+ const pdf=await PDFDocument.load(bytes);if(pdf.getForm().getFields().length)throw Error('Save a finalized copy before signing so editable form fields cannot change what the signer reviews. The original template remains unchanged.');return pdf;
+}
 const origins=['https://outlawmoversllc.com','https://www.outlawmoversllc.com','https://itsmarleyychickk-creator.github.io'];
 const bucket='office-documents';
 const ok=r=>{if(r.error)throw Error(r.error.message);return r.data;};
@@ -53,7 +58,7 @@ async function attachFile(db,job,b,actor,crew=false){
  const previous=requestId&&docs.find(d=>d.uploadRequestId===requestId&&d.createdBy===actor.email);if(previous){if(previous.sha256!==sha256)throw Error('This upload request already refers to a different original.');return {id:previous.id,name:previous.name,recordId:job.id};}
  const source=docs.find(d=>d.id===b.sourceDocumentId);
  const privatePacket=/^packet-0[2356]$/.test(b.templateId||source?.templateId||'')||financeTemplates.find(t=>t.id===(b.templateId||source?.templateId))?.audience==='Internal';
- const meta={audience:!crew&&!privatePacket&&b.audience==='Customer'?'Customer':'Internal',category:crew?'Crew evidence':String(b.category||'Document').slice(0,80),templateId:String(b.templateId||'').slice(0,100),rootId:b.rootId||source?.rootId||source&&'file:'+source.id||'file:'+id,sourceDocumentId:b.sourceDocumentId||'',crewVisible:crew||!privatePacket&&b.crewVisible===true,fieldRequired:!crew&&!privatePacket&&b.fieldRequired===true,customerApproved:false,signatureReviewed:false,signatureStatus:crew&&b.reportedSigned?'Reported signed — review pending':'Unsigned / not reviewed',sha256,size:bytes.length,uploadRequestId:requestId,versionRole:'New immutable version',sourceVersion:job.version,templateText:!crew&&typeof b.templateText==='string'?b.templateText.slice(0,60000):'',createdBy:actor.email,customerNotificationSent:false};
+ const meta={audience:!crew&&!privatePacket&&b.audience==='Customer'?'Customer':'Internal',category:crew?'Crew evidence':String(b.category||'Document').slice(0,80),templateId:String(b.templateId||'').slice(0,100),rootId:b.rootId||source?.rootId||source&&'file:'+source.id||'file:'+id,sourceDocumentId:b.sourceDocumentId||'',crewVisible:crew||!privatePacket&&b.crewVisible===true,fieldRequired:!crew&&!privatePacket&&b.fieldRequired===true,customerApproved:false,signatureReviewed:false,signatureStatus:crew&&b.reportedSigned?'Reported signed — review pending':'Unsigned / not reviewed',sha256,size:bytes.length,uploadRequestId:requestId,versionRole:'New immutable version',sourceVersion:job.version,templateText:!crew&&typeof b.templateText==='string'?b.templateText.slice(0,60000):'',layoutId:!crew&&['letterhead','contract'].includes(b.layoutId)?b.layoutId:'',layoutValues:!crew&&b.layoutValues&&JSON.stringify(b.layoutValues).length<40000?b.layoutValues:null,createdBy:actor.email,customerNotificationSent:false};
  ok(await db.storage.from(bucket).upload(path,bytes,{contentType:mime(name),upsert:false}));return ok(await db.rpc('office_workspace_attach',{p_job_id:job.id,p_document_id:id,p_name:name,p_path:path,p_meta:meta}));
 }
 async function crewMember(db,user){
@@ -117,7 +122,7 @@ export function createWorkflowHandler({createClient,env,weatherFetcher=fetch}){
      const b=await read();if(staff&&b.confirmActualSigning!==true)return json({error:'Read-only preview: start an actual on-site signing session to capture a real signature.'},403);
      const prior=await previousOperation(teamDB,b,job,'signature-',user.email);if(prior)return json(prior);
      const docs=await documents(teamDB,job.id),d=docs.find(d=>d.id===b.documentId&&(staff||d.crewVisible===true));if(!d)throw Error('Signing document not found.');
-     validateSignatureInput(b,d);const original=new Uint8Array(await (await fileResponse(teamDB,d,headers)).arrayBuffer());if(await digest(original)!==b.documentSHA256)throw Error('Review the exact unchanged original before signing.');
+     validateSignatureInput(b,d);const original=new Uint8Array(await (await fileResponse(teamDB,d,headers)).arrayBuffer());if(await digest(original)!==b.documentSHA256)throw Error('Review the exact unchanged original before signing.');await assertFrozenPDF(original,d.name);
      let imageBytes=null;if(b.method==='Drawn signature'){imageBytes=decode(b.signatureImage);if(imageBytes.length>500000||imageBytes[0]!==137||imageBytes[1]!==80)throw Error('Use a signature drawn in the signing pad.');const view=new DataView(imageBytes.buffer,imageBytes.byteOffset,imageBytes.byteLength);if(view.getUint32(16)>2000||view.getUint32(20)>1000)throw Error('Signature image is too large.');}
      const event={id:'signature-'+(safeId(b.clientOperationId)?b.clientOperationId:crypto.randomUUID()),documentId:d.id,documentSHA256:b.documentSHA256,requestId:b.requestId||'',signerName:b.signerName,role:b.role,capacity:b.capacity,organization:b.organization||'',method:b.method,typedSignature:b.method==='Typed signature'?b.typedSignature:'',signatureImageSHA256:imageBytes?await digest(imageBytes):'',consentText:signatureConsent,consent:true,deviceSignedAt:b.deviceSignedAt||'',receivedAt:new Date().toISOString(),witnessEmail:user.email,witnessEmployeeId:staff?'':employee.id,witnessRole:staff?'Office staff':'Crew member',officeReviewed:false,sourceOriginalChanged:false};
      const certificate=await signatureCertificate({company,document:d,event,imageBytes});const encoded=encode(certificate);
@@ -144,8 +149,12 @@ export function createWorkflowHandler({createClient,env,weatherFetcher=fetch}){
    }
    if(!staff)return json({error:'Office administrator access required'},403);
    if(route==='index'){
-    const [jobs,customers,employees,equipment,messages,company,agencies,rates]=await Promise.all([rowsOf(db,'jobs'),rowsOf(db,'customers'),rowsOf(db,'employees'),rowsOf(db,'equipment'),rowsOf(db,'messages'),record(db,'company','company'),settings(db,'workspace-agency-hours',defaultAgencies()),settings(db,'workspace-return-fees',[])]);
-    return json({jobs,customers,employees,equipment,messages:messages.filter(m=>m.scheduleSlot||m.fieldReport||m.financeDraft||m.documentMeta||m.signatureEvent||m.fieldStep),company:contact(company),agencies,returnFees:rates,customerReleaseHold:CUSTOMER_RELEASE_HOLD});
+    const [jobs,customers,employees,equipment,messages,company,agencies,rates,templates]=await Promise.all([rowsOf(db,'jobs'),rowsOf(db,'customers'),rowsOf(db,'employees'),rowsOf(db,'equipment'),rowsOf(db,'messages'),record(db,'company','company'),settings(db,'workspace-agency-hours',defaultAgencies()),settings(db,'workspace-return-fees',[]),settings(db,'workspace-reusable-templates',[])]);
+    return json({jobs,customers,employees,equipment,messages:messages.filter(m=>m.scheduleSlot||m.fieldReport||m.financeDraft||m.documentMeta||m.signatureEvent||m.fieldStep),company:contact(company),agencies,returnFees:rates,templates,customerReleaseHold:CUSTOMER_RELEASE_HOLD});
+   }
+   if(route==='master-document'){
+    const masters=await settings(db,'workspace-reusable-templates',[]),master=masters.find(d=>d.id===u.searchParams.get('id'));if(!master)throw Error('Reusable master not found.');
+    const d=ok(await db.from('office_documents').select('id,record_id,name,path').eq('id',master.id).eq('record_id','company').single());return fileResponse(db,{...d,recordId:d.record_id,sha256:master.sha256},headers);
    }
    if(route==='document'){
     const job=await record(db,u.searchParams.get('job'),'jobs');const d=(await documents(db,job.id)).find(d=>d.id===u.searchParams.get('id'));if(!d)throw Error('Document not found');return fileResponse(db,d,headers);
@@ -207,6 +216,11 @@ export function createWorkflowHandler({createClient,env,weatherFetcher=fetch}){
    if(route==='resolve-hold'){
     if(!text(b.evidence))throw Error('Record why the hold is resolved and the supporting evidence.');const holds=(job.fieldHolds||[]).map(h=>h.reportId===b.reportId?{...h,resolved:true,resolutionEvidence:b.evidence,resolvedBy:user.email,resolvedAt:new Date().toISOString()}:h);return json(await save(db,job,{fieldHolds:holds},null,null,null,b.expectedVersion));
    }
+   if(route==='finalize-document'){
+    const d=(await documents(db,job.id)).find(d=>d.id===b.documentId);if(!d||!/\.pdf$/i.test(d.name))throw Error('Select an unsigned PDF in this job.');if(d.signatureReviewed&&d.signatureStatus==='Signed')throw Error('Retain the signed original unchanged. Use a separate signed change notice for changed wording.');
+    const bytes=new Uint8Array(await (await fileResponse(db,d,headers)).arrayBuffer()),pdf=await PDFDocument.load(bytes);pdf.getForm().flatten();const final=await pdf.save();
+    return json(await attachFile(db,job,{name:'Finalized-'+d.name,content:encode(final),sourceDocumentId:d.id,rootId:d.rootId||'file:'+d.id,audience:d.audience,crewVisible:d.crewVisible,fieldRequired:d.fieldRequired,category:d.category,templateId:d.templateId,layoutId:d.layoutId,layoutValues:d.layoutValues},user),201);
+   }
    if(route==='upload'){
     return json(await attachFile(db,job,b,user),201);
    }
@@ -218,6 +232,7 @@ export function createWorkflowHandler({createClient,env,weatherFetcher=fetch}){
     const next={...m,customerApproved:false,crewVisible:!privatePacket&&b.crewVisible===true,fieldRequired:!privatePacket&&b.fieldRequired===true,category:b.category||m.category,reviewedBy:user.email,reviewedAt:new Date().toISOString()};
     const signedAlready=m.signatureReviewed&&m.signatureStatus==='Signed'||(await rowsOf(db,'messages')).some(r=>r.jobId===job.id&&r.signatureEvent?.documentId===b.documentId);
     if(b.signable===true&&!signedAlready){
+     const d=(await documents(db,job.id)).find(d=>d.id===b.documentId);await assertFrozenPDF(new Uint8Array(await (await fileResponse(db,d,headers)).arrayBuffer()),d.name);
      if(job.financing&&(!validReview(job.financing.licensingReview)||!validReview(job.financing.disclosureReview)))throw Error('Complete the applicable financing / disclosure review before preparing a financing document for signature.');
      next.signable=true;next.signatureRequired=b.signatureRequired===true;next.signerRequests=(b.signerRequests||[]).filter(p=>['Crew','Customer','Agency','Purchaser','Company','Other'].includes(p.role)).map(p=>({id:p.id||crypto.randomUUID(),role:p.role,name:p.name||'',capacity:p.capacity||'',required:p.required!==false}));next.agencyElectronicAllowed=b.agencyElectronicAllowed===true;next.agencyAcceptanceEvidence=b.agencyAcceptanceEvidence||'';
     }
