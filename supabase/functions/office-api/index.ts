@@ -70,7 +70,8 @@ Deno.serve(async req=>{
  // History is limited to the latest 1000 events to keep the free-tier response manageable.
  const audit=check(await db.from('office_audit').select('body').order('created_at',{ascending:false}).limit(1000)).map(r=>r.body);
  let documents=[],offset=0;while(true){const page=check(await db.from('office_documents').select('id,record_id,name,created_at').order('id').range(offset,offset+999));documents.push(...page.map(d=>({id:d.id,recordId:d.record_id,name:d.name,createdAt:d.created_at})));if(page.length<1000)break;offset+=1000;}
- return json({...state,checks,requirements,formCatalog,reminders:reminders(state.compliance),audit,documents});
+ const brand=check(await db.from('office_settings').select('body').eq('id','workspace-brand-asset').maybeSingle());
+ return json({...state,branding:brand?.body?.documentId?{logoDocumentId:brand.body.documentId}:null,checks,requirements,formCatalog,reminders:reminders(state.compliance),audit,documents});
  }
  if(kind==='source-packet'&&req.method==='GET'){const bytes=await packet(db);return new Response(bytes,{headers:{...headers,'Content-Type':'application/pdf'}});}
  if(kind==='source-packet'&&req.method==='POST'){

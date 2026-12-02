@@ -22,6 +22,11 @@ function fixture(staff=false){
 }
 test('workspace API rejects unauthenticated users and untrusted origins; preflight stays available',async()=>{const f=fixture();assert.equal((await f.call('index',{token:null})).status,401);assert.equal((await f.call('index',{token:'invalid'})).status,401);assert.equal((await f.call('index',{origin:'https://untrusted.example'})).status,403);assert.equal((await f.call('index',{token:null,method:'OPTIONS'})).status,204);assert.equal(f.writes.length,0);});
 test('crew cannot access office-wide records or live customer accounts',async()=>{const f=fixture();assert.equal((await f.call('index')).status,403);assert.equal((await f.call('portal',{query:'&job=job-one'})).status,403);assert.equal((await f.call('portal',{query:'&job=job-one&preview=1'})).status,403);});
+test('original company logo stays behind verified staff or enabled crew access',async()=>{
+ const f=fixture();assert.equal((await f.call('company-logo',{token:null})).status,401);
+ f.records.find(r=>r.id==='crew-one').body.crewAccess.enabled=false;
+ assert.equal((await f.call('company-logo')).status,403);assert.equal(f.writes.length,0);
+});
 test('crew index contains only assigned jobs and omits company tax identifiers',async()=>{const f=fixture(),r=await f.call('crew-index'),body=await r.json();assert.equal(r.status,200);assert.deepEqual(body.jobs.map(j=>j.id),['job-one']);assert.equal(JSON.stringify(body).includes('DO-NOT-DISCLOSE'),false);assert.equal(JSON.stringify(body).includes('OTHER-CUSTOMER-PRIVATE'),false);});
 test('crew cannot guess another job or a private office document',async()=>{const f=fixture();assert.equal((await f.call('crew-job',{query:'&job=job-other'})).status,404);assert.equal((await f.call('crew-doc',{query:'&job=job-one&id=private'})).status,404);});
 test('crew uploads cannot be attached to an office-only source document',async()=>{const f=fixture(),r=await f.call('crew-upload',{query:'&job=job-one',body:{name:'evidence.pdf',content:btoa('%PDF-evidence'),sourceDocumentId:'private'}});assert.equal(r.status,400);assert.match((await r.json()).error,/not available/);assert.equal(f.writes.length,0);});

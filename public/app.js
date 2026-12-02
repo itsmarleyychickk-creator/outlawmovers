@@ -3,7 +3,7 @@ import {renderOperations} from './operations-ui.js';
 import {renderForms} from './form-editor.js';
 import {renderCompliance,renderRecords,renderFinance,renderDepartments} from './compliance-ui.js';
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let state,page='Overview',query='';
+let state,page='Overview',query='',brandLogoId='',brandLogoURL='';
 const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n||0));
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
 const onlineWorkspace=()=>location.pathname.startsWith('/office/');
@@ -13,7 +13,12 @@ const names=['Letterhead & contract templates','Financing & job workspace','Crew
 const icons=['✓','▤','♙','⚙','$','⇄','◈','♙','▤','◷','✉','▥'];
 async function api(path,method='GET',data){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});const b=await r.json();if(!r.ok)throw Error(b.error);return b;}
 function toast(t){$('#toast').textContent=t;$('#toast').style.display='block';setTimeout(()=>$('#toast').style.display='none',3500);}
-async function refresh(){state=await api('state');render();}
+async function refresh(){state=await api('state');render();await showOfficeLogo();}
+async function showOfficeLogo(){
+ if(!onlineWorkspace())return;const images=[...document.querySelectorAll('img[data-company-logo],img[src*="outlaw-brand.png"]')];
+ const id=state.branding?.logoDocumentId;if(!id){images.forEach(img=>img.hidden=true);return;}
+ try{if(brandLogoId!==id){const r=await fetch('/api/evidence/'+encodeURIComponent(id));if(!r.ok)throw Error('Logo unavailable');const blob=await r.blob();if(brandLogoURL)URL.revokeObjectURL(brandLogoURL);brandLogoURL=URL.createObjectURL(new Blob([await blob.arrayBuffer()],{type:'image/jpeg'}));brandLogoId=id;}images.forEach(img=>{img.src=brandLogoURL;img.dataset.companyLogo='1';img.hidden=false;});}catch{images.forEach(img=>img.hidden=true);}
+}
 const customer=id=>state.customers.find(c=>c.id===id)?.name||'Unknown customer';
 const tag=s=>`<span class="tag ${['Inquiry','Quoted','Needs verification'].includes(s)?'warn':''}">${esc(s)}</span>`;
 function empty(title,text){return `<div class="empty"><strong>${title}</strong>${text}</div>`;}
@@ -76,7 +81,7 @@ function bind(){document.querySelectorAll('[data-county-job]').forEach(b=>b.oncl
  if($('#backup'))$('#backup').onclick=()=>download('outlaw-office-backup.json',JSON.stringify(state,null,2),'application/json');
  if($('#portal'))$('#portal').onclick=()=>window.open('/customer','_blank');
  document.querySelectorAll('[data-link]').forEach(b=>b.onclick=async()=>{if(onlineWorkspace()){const j=state.jobs.find(j=>j.id===b.dataset.link);if(j?.financing)window.open('./customer-financing.html?preview=1&job='+encodeURIComponent(j.id),'_blank');else location.href=workspaceURL('documents',b.dataset.link);return;}try{const r=await api('customer-link','POST',{jobId:b.dataset.link});await navigator.clipboard.writeText(location.origin+'/customer?token='+r.token);toast('Private customer link copied. Only share with this customer.');}catch(e){toast(e.message);}});
- document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>{const j=state.jobs.find(j=>j.id===b.dataset.print),c=state.company[0];document.querySelector('.print-only')?.remove();const p=document.createElement('section');p.className='print-only';p.innerHTML=`<span class="logo-badge"><img src="/assets/outlaw-brand.png" alt="Outlaw Movers LLC truck and cowboy skull logo"></span><h1>${esc(c.name)}</h1><p>Job / quote summary · ${esc(customer(j.customerId))}</p><hr><p>Pickup: ${esc(j.origin)}<br>Delivery: ${esc(j.destination)}<br>Planned date: ${esc(j.date||'To be confirmed')}<br>Unit: ${esc(j.unit)}<br>Dimensions: ${esc(j.length||'?')} × ${esc(j.width||'?')} × ${esc(j.height||'?')} feet</p><h2>Quote: ${money(j.quote)}</h2><p>Recorded payments: ${money(j.deposit)}<br>Remaining quoted balance: ${money(Math.max(0,Number(j.quote||0)-Number(j.deposit||0)))}</p><p>Service: ${esc(j.service||'Mobile-home transport')}</p><p>Scope: ${esc(j.scope||'See written agreement')}</p><p>Pricing breakdown: ${esc(j.pricingNotes||'Not recorded')}</p><p>This summary is not a signed agreement, permit or payment receipt.</p><p>${esc(j.publicUpdate)}</p><p>Office: ${esc(c.phone)} · ${esc(c.email)}</p>`;document.body.append(p);window.print();});
+ document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>{if(onlineWorkspace()&&!brandLogoURL)return toast('Wait for the original company logo to load before printing.');const j=state.jobs.find(j=>j.id===b.dataset.print),c=state.company[0];document.querySelector('.print-only')?.remove();const p=document.createElement('section');p.className='print-only';p.innerHTML=`<span class="logo-badge"><img src="${esc(brandLogoURL||'/assets/outlaw-brand.png')}" alt="Outlaw Movers LLC"></span><h1>${esc(c.name)}</h1><p>Job / quote summary · ${esc(customer(j.customerId))}</p><hr><p>Pickup: ${esc(j.origin)}<br>Delivery: ${esc(j.destination)}<br>Planned date: ${esc(j.date||'To be confirmed')}<br>Unit: ${esc(j.unit)}<br>Dimensions: ${esc(j.length||'?')} × ${esc(j.width||'?')} × ${esc(j.height||'?')} feet</p><h2>Quote: ${money(j.quote)}</h2><p>Recorded payments: ${money(j.deposit)}<br>Remaining quoted balance: ${money(Math.max(0,Number(j.quote||0)-Number(j.deposit||0)))}</p><p>Service: ${esc(j.service||'Mobile-home transport')}</p><p>Scope: ${esc(j.scope||'See written agreement')}</p><p>Pricing breakdown: ${esc(j.pricingNotes||'Not recorded')}</p><p>This summary is not a signed agreement, permit or payment receipt.</p><p>${esc(j.publicUpdate)}</p><p>Office: ${esc(c.phone)} · ${esc(c.email)}</p>`;document.body.append(p);window.print();});
 }
 window.addEventListener('office-refresh',()=>{if(!$('#modal').open)refresh();});
 window.addEventListener('storage',e=>{if(e.key==='office-workspace-sync'&&!$('#modal').open)refresh().catch(e=>toast(e.message));});

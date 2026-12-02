@@ -84,6 +84,11 @@ export function createWorkflowHandler({createClient,env,weatherFetcher=fetch}){
    const u=new URL(req.url),route=u.searchParams.get('path')||'index';
    const read=async()=>{const raw=await req.text();if(raw.length>14500000)throw Error('Request too large');return JSON.parse(raw||'{}');};
    const service=()=>createClient(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
+   if(route==='company-logo'){
+    const logoDB=staff?db:service();if(!staff&&!await crewMember(logoDB,user))return json({error:'Verified office or enabled crew access required'},403);
+    const brand=await settings(logoDB,'workspace-brand-asset',null);if(!brand?.documentId)throw Error('The original company logo is not configured.');
+    const d=ok(await logoDB.from('office_documents').select('id,record_id,name,path').eq('id',brand.documentId).eq('record_id','company').single());if(!d)throw Error('Company logo not found.');return fileResponse(logoDB,{...d,recordId:d.record_id,sha256:brand.sha256},headers);
+   }
    if(route==='portal'||route==='portal-doc'){
     if(!staff||u.searchParams.get('preview')!=='1')return json({error:'Customer access and live customer updates are held while the site is being built.'},403);
     const job=await record(db,u.searchParams.get('job'),'jobs');if(job.financing?.schema!==FINANCE_SCHEMA)throw Error('Financing job not found');

@@ -61,7 +61,14 @@ function renderFinance(){
  root.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>openTemplate(b.dataset.template));
 }
 function newFinanceDialog(){openDialog(`<h2>Create a separate new financing customer</h2><form id="new-finance-form"><div class="grid">${valuesForm([['reference','Transaction reference'],['legalName','Customer legal name — leave blank if unknown'],['email','Customer email','email'],['phone','Customer phone'],['address','Customer address']],{})}</div><p>A new customer ID is created. No existing customer’s records are reused.</p><button class="primary">Create private record</button></form>`);$('#new-finance-form').onsubmit=async e=>{e.preventDefault();try{const r=await api('create-financing',collect(e.target));state.jobId=r.job.id;closeDialog();await load();}catch(error){reportError(error);}};}
-async function logo(){const r=await fetch(new URL('../assets/outlaw-brand.png',location.href));if(!r.ok)throw Error('Company logo could not be loaded');return new Uint8Array(await r.arrayBuffer());}
+async function logo(){
+ const key='original-company-logo';let file;
+ if(navigator.onLine){file=await getFile('company-logo',{});if(state.user)await saveWorkpack(state.user.id,key,file);}
+ else if(state.user)file=await readWorkpack(state.user.id,key);
+ if(!file)throw Error('Save the original company logo while online before preparing documents offline.');return new Uint8Array(await file.blob.arrayBuffer());
+}
+async function showCompanyLogo(){try{const bytes=await logo(),img=$('#company-logo');if(!img)return;if(state.brandURL)URL.revokeObjectURL(state.brandURL);state.brandURL=URL.createObjectURL(new Blob([bytes],{type:bytes[0]===255?'image/jpeg':'image/png'}));img.src=state.brandURL;img.hidden=false;}catch{const img=$('#company-logo');if(img)img.hidden=true;}}
+
 async function uploadPdf(bytes,title,options={}){const j=job();return api('upload',{jobId:j.id,name:title,content:bytesBase64(bytes),...options});}
 function renderDocuments(){
  const j=job();if(!j){root.innerHTML='<h1>Documents</h1><p>Select or create a job first.</p>';return;}
@@ -219,7 +226,7 @@ function renderLogin(){root.innerHTML=state.mode==='crew'?`<h1>Crew sign-in</h1>
 async function init(){
  if(location.protocol!=='https:'){root.innerHTML='<h1>Open the secure office</h1><a href="https://outlawmoversllc.com/office/">https://outlawmoversllc.com/office/</a>';return;}
  if(state.mode==='customer'&&new URL(location.href).searchParams.get('preview')!=='1')return;
- try{state.user=await currentUser();if(!state.user){renderLogin();return;}if(state.mode==='office')await load();else if(state.mode==='crew')await loadTeam();else await renderCustomer();
+ try{state.user=await currentUser();if(!state.user){renderLogin();return;}await showCompanyLogo();if(state.mode==='office')await load();else if(state.mode==='crew')await loadTeam();else await renderCustomer();
   if('serviceWorker'in navigator&&state.mode!=='customer')navigator.serviceWorker.register('./workspace-sw.js',{scope:'./'}).catch(()=>{});
  }catch(error){root.innerHTML='<h1>Unable to open private workspace</h1><p id="open-error"></p><a class="button" href="./login.html">Office sign-in</a> <a class="button" href="./team.html">Crew sign-in</a>';$('#open-error').textContent=error.message;}
 }
